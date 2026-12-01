@@ -6,8 +6,12 @@ Arduino project for an ESP32 and MPU6050 Bluetooth air mouse.
 
 `CEDD/CEDD.ino` contains the Circuit Forge Version 2.0 air-mouse firmware
 with a selectable Wokwi simulation mode. Hardware Bluetooth mode is the default.
-Wokwi compilation, initialization, buttons, and movement directions were tested.
-Hardware compilation and physical testing are pending.
+The previous version passed Wokwi input testing. The updated calibration,
+debounce, and scrolling behavior requires another interactive test.
+Physical testing is pending.
+Both updated modes compile for ESP32 Dev Module using the installed toolchain.
+Hardware mode uses 1,142,825 bytes of flash and 39,556 bytes of RAM.
+Simulation mode uses 288,093 bytes of flash and 21,908 bytes of RAM.
 
 ## Physical hardware test
 
@@ -22,15 +26,22 @@ Hardware compilation and physical testing are pending.
    Connect each button between its GPIO and GND, using separate contact groups.
    Left click uses 18, right click 19, scroll up 14, and scroll down 27.
 5. Select the board's COM port, verify, and upload using a USB data cable.
-6. Open Serial Monitor at 115200 baud and confirm setup completes. If it reports
+6. Keep the sensor still during startup calibration (about three seconds).
+   Open Serial Monitor at 115200 baud and confirm setup completes. If it reports
    MPU6050 not found, inspect sensor power and I2C wiring before continuing.
 7. Pair `ESP32 BLE Mouse` in the computer's Bluetooth settings.
 8. Hold the sensor still to check drift, then rotate gently in both directions
    on each axis. Test clicks, click-and-drag, scrolling, and reconnection after restart.
 
-Start with `baseSensitivity = 10.0`. Reduce it if movement is too fast.
-Increase `threshold` gradually if small gyro readings cause unwanted movement.
-The sketch has no gyro-bias calibration, so stationary drift may need further work.
+Start with `SENSITIVITY = 10.0`. Reduce it if movement is too fast.
+Increase `DEADZONE` gradually if small gyro readings cause unwanted movement.
+Reset the board while stationary to repeat calibration if drift occurs.
+Calibration assumes the sensor remains still during measurement.
+Adjust `SWAP_AXES`, `X_DIRECTION`, and `Y_DIRECTION` for sensor mounting.
+Pin assignments and timing constants are grouped at the top of the sketch.
+Buttons use 25 ms debounce. Scrolling repeats every 150 ms without pausing
+pointer movement. Holding both scroll buttons cancels scrolling.
+Serial Monitor reports Bluetooth connection and disconnection transitions.
 Disconnect power to stop the device during testing. Fast rotations are clamped
 to the BLE mouse report range to prevent movement values from wrapping.
 
@@ -41,7 +52,8 @@ to the BLE mouse report range to prevent movement values from wrapping.
 3. Replace Wokwi's `diagram.json` with `CEDD/diagram.json`.
 4. Add `libraries.txt` using the contents of `CEDD/libraries.txt`.
 5. Change `CEDD_SIMULATION` to `1` and start the simulation.
-6. Open Serial Monitor at 115200 baud. Confirm the `SIMULATION ready` message.
+6. Leave rotation Y/Z at zero during calibration. Open Serial Monitor at
+   115200 baud and confirm the `SIMULATION ready` message.
 7. Click the MPU6050 and adjust rotation Z for horizontal movement and
    rotation Y for vertical movement. Nonzero movement prints `MOVE x=... y=...`.
 8. Press the labeled buttons or keyboard keys L/R/U/D with the diagram focused.
@@ -52,6 +64,13 @@ positive and negative rotation values. Movement reports are limited to ten
 per second for readability. The diagram disables simulated contact bounce.
 This checks input processing through serial output. Bluetooth pairing and
 actual cursor movement require physical hardware.
+
+To test the update, enable button bounce by removing `"bounce": "0"` from
+button attributes. Hold each click for at least 25 ms and check one press/release
+pair. Hold a scroll button while changing rotation to check concurrent output.
+Hold both scroll buttons to check cancellation. To check bias calibration,
+set a small constant rotation before startup and keep it unchanged through
+calibration. Output should remain stationary until the rotation value changes.
 
 For hardware, change `CEDD_SIMULATION` to `0` and install the T-vK ESP32 BLE
 Mouse library in addition to the Adafruit dependencies. Simulation mode excludes

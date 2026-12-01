@@ -1,159 +1,157 @@
-// Set to 1 for Wokwi Serial Monitor output, 0 for physical BLE hardware.
+// Use 1 for Wokwi, 0 for Bluetooth hardware.
+#ifndef CEDD_SIMULATION
 #define CEDD_SIMULATION 0
-
-#if !CEDD_SIMULATION
-#include <BleMouse.h>
 #endif
 #include <Adafruit_MPU6050.h>
 #include <Adafruit_Sensor.h>
 #include <Wire.h>
-
+#include <math.h>
 #if !CEDD_SIMULATION
+#include <BleMouse.h>
 BleMouse bleMouse("ESP32 BLE Mouse");
 #endif
+
+// Gyro readings and deadzone are in radians/second.
+constexpr int SDA_PIN = 21, SCL_PIN = 22;
+constexpr int LEFT_PIN = 18, RIGHT_PIN = 19, UP_PIN = 14, DOWN_PIN = 27;
+constexpr float SENSITIVITY = 10.0f, DEADZONE = 0.03f;
+constexpr bool SWAP_AXES = false;
+constexpr int X_DIRECTION = -1, Y_DIRECTION = 1;
+constexpr unsigned long SAMPLE_MS = 5, DEBOUNCE_MS = 25, SCROLL_MS = 150;
 Adafruit_MPU6050 mpu;
+float biasY = 0, biasZ = 0;
+unsigned long lastSample = 0, lastScroll = 0;
+int previousScroll = 0;
+bool wasConnected = false, sentLeft = false, sentRight = false;
 
-// Button pins
-#define LEFT_CLICK_PIN  18
-#define RIGHT_CLICK_PIN 19
-#define SCROLL_UP_PIN   14
-#define SCROLL_DOWN_PIN 27
+struct Button {
+  int pin;
+  bool raw;
+  bool pressed;
+  unsigned long changedAt;
+  void update(unsigned long now) {
+    bool reading = digitalRead(pin) == LOW;
+    if (reading != raw) {
+      raw = reading;
+      changedAt = now;
+    }
+    if (now - changedAt >= DEBOUNCE_MS) pressed = raw;
+  }
+};
+Button leftButton = {LEFT_PIN, false, false, 0};
+Button rightButton = {RIGHT_PIN, false, false, 0};
+Button upButton = {UP_PIN, false, false, 0};
+Button downButton = {DOWN_PIN, false, false, 0};
 
-// Base sensitivity and threshold
-float baseSensitivity = 10.0;  // Adjust for overall speed
-float threshold       = 0.01;   // Deadzone to avoid jitter
+void sendClick(bool pressed, bool &sent, bool left) {
+  if (pressed == sent) return;
+#if CEDD_SIMULATION
+  Serial.print(left ? "LEFT " : "RIGHT ");
+  Serial.println(pressed ? "pressed" : "released");
+#else
+  uint8_t mask = left ? MOUSE_LEFT : MOUSE_RIGHT;
+  if (pressed) bleMouse.press(mask);
+  else bleMouse.release(mask);
+#endif
+  sent = pressed;
+}
 
 void setup() {
   Serial.begin(115200);
-  Serial.println("Starting BLE Mouse with MPU6050 (Simple Version)");
-
-  // Start BLE
-#if !CEDD_SIMULATION
-  bleMouse.begin();
-#endif
-
-  // Start MPU
-  Wire.begin(21, 22);
+  pinMode(LEFT_PIN, INPUT_PULLUP);
+  pinMode(RIGHT_PIN, INPUT_PULLUP);
+  pinMode(UP_PIN, INPUT_PULLUP);
+  pinMode(DOWN_PIN, INPUT_PULLUP);
+  Wire.begin(SDA_PIN, SCL_PIN);
   if (!mpu.begin()) {
-    Serial.println("MPU6050 not found, check wiring!");
-    while (1) delay(10);
+    Serial.println("MPU6050 not found: check power and I2C wiring.");
+    while (true) delay(100);
   }
-
-  // Configure MPU ranges
   mpu.setAccelerometerRange(MPU6050_RANGE_4_G);
   mpu.setGyroRange(MPU6050_RANGE_500_DEG);
   mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
-
-  // Buttons as input with pullups
-  pinMode(LEFT_CLICK_PIN, INPUT_PULLUP);
-  pinMode(RIGHT_CLICK_PIN, INPUT_PULLUP);
-  pinMode(SCROLL_UP_PIN, INPUT_PULLUP);
-  pinMode(SCROLL_DOWN_PIN, INPUT_PULLUP);
-
+  Serial.println("Calibration: keep sensor still for about 3 seconds.");
+  delay(1000);
+  constexpr int SAMPLES = 400;
+  for (int i = 0; i < SAMPLES; ++i) {
+    sensors_event_t a, g, temperature;
+    mpu.getEvent(&a, &g, &temperature);
+    biasY += g.gyro.y;
+    biasZ += g.gyro.z;
+    delay(5);
+  }
+  biasY /= SAMPLES;
+  biasZ /= SAMPLES;
+  Serial.println("Calibration complete. Reset while still to recalibrate.");
 #if CEDD_SIMULATION
-  Serial.println("SIMULATION ready: adjust MPU6050 rotation Y/Z and press buttons.");
+  Serial.println("SIMULATION ready: adjust rotation Y/Z and press buttons.");
 #else
-  Serial.println("Setup complete, waiting for BLE connection...");
+  bleMouse.begin();
+  Serial.println("Ready. Pair ESP32 BLE Mouse.");
 #endif
 }
 
 void loop() {
+  unsigned long now = millis();
+  if (now - lastSample < SAMPLE_MS) return;
+  lastSample = now;
+  leftButton.update(now);
+  rightButton.update(now);
+  upButton.update(now);
+  downButton.update(now);
 #if CEDD_SIMULATION
-  {
+  bool connected = true;
 #else
-  if (bleMouse.isConnected()) {
+  bool connected = bleMouse.isConnected();
 #endif
-    // --- MPU6050 Gyro Movement ---
-    sensors_event_t a, g, temp;
-    mpu.getEvent(&a, &g, &temp);
-
-    // Raw gyro values directly
-    float gyroY = g.gyro.y; // Pitch
-    float gyroZ = g.gyro.z; // Yaw
-
-    // Map gyro movement to cursor
-    float moveX = gyroZ; // horizontal
-    float moveY = gyroY; // vertical
-
-    // Deadzone filter
-    if (fabs(moveX) < threshold) moveX = 0;
-    if (fabs(moveY) < threshold) moveY = 0;
-
-    // Dynamic sensitivity scaling
-    float speed = sqrt(moveX * moveX + moveY * moveY);
-    float dynamicSensitivity = baseSensitivity * (1 + speed * 0.2);
-
-    // Apply scaling
-    moveX *= dynamicSensitivity;
-    moveY *= dynamicSensitivity+2;
-
-    // Send cursor movement
-    if ((int)moveX != 0 || (int)moveY != 0) {
-#if CEDD_SIMULATION
-      static unsigned long lastReport = 0;
-      if (millis() - lastReport >= 100) {
-        Serial.print("MOVE x=");
-        Serial.print((int)-moveX);
-        Serial.print(" y=");
-        Serial.println((int)moveY);
-        lastReport = millis();
-      }
-#else
-      // BLE relative movement is a signed 8-bit value. Clamp fast rotations.
-      int reportX = constrain((int)-moveX, -127, 127);
-      int reportY = constrain((int)moveY, -127, 127);
-      bleMouse.move(reportX, reportY); // invert X for natural feel
+  if (connected != wasConnected) {
+    Serial.println(connected ? "Mouse connected" : "Mouse disconnected");
+#if !CEDD_SIMULATION
+    bleMouse.release(MOUSE_LEFT | MOUSE_RIGHT);
 #endif
-    }
-
-    // --- Button Actions ---
-#if CEDD_SIMULATION
-    // Report click transitions rather than flooding Serial on every loop.
-    static bool leftPressed = false;
-    static bool rightPressed = false;
-    bool leftNow = digitalRead(LEFT_CLICK_PIN) == LOW;
-    bool rightNow = digitalRead(RIGHT_CLICK_PIN) == LOW;
-    if (leftNow != leftPressed) {
-      Serial.println(leftNow ? "LEFT pressed" : "LEFT released");
-      leftPressed = leftNow;
-    }
-    if (rightNow != rightPressed) {
-      Serial.println(rightNow ? "RIGHT pressed" : "RIGHT released");
-      rightPressed = rightNow;
-    }
-#else
-    if (digitalRead(LEFT_CLICK_PIN) == LOW) {
-      bleMouse.press(MOUSE_LEFT);
-    } else {
-      bleMouse.release(MOUSE_LEFT);
-    }
-
-    if (digitalRead(RIGHT_CLICK_PIN) == LOW) {
-      bleMouse.press(MOUSE_RIGHT);
-    } else {
-      bleMouse.release(MOUSE_RIGHT);
-    }
-
-#endif
-
-    if (digitalRead(SCROLL_UP_PIN) == LOW) {
-#if CEDD_SIMULATION
-      Serial.println("SCROLL up");
-#else
-      bleMouse.move(0, 0, 1); // scroll up
-#endif
-      delay(150);
-    }
-
-    if (digitalRead(SCROLL_DOWN_PIN) == LOW) {
-#if CEDD_SIMULATION
-      Serial.println("SCROLL down");
-#else
-      bleMouse.move(0, 0, -1); // scroll down
-#endif
-      delay(150);
-    }
+    sentLeft = false;
+    sentRight = false;
+    previousScroll = 0;
+    wasConnected = connected;
   }
+  if (!connected) return;
+  sendClick(leftButton.pressed, sentLeft, true);
+  sendClick(rightButton.pressed, sentRight, false);
 
-  delay(5); // small delay for smoother control
+  sensors_event_t a, g, temperature;
+  mpu.getEvent(&a, &g, &temperature);
+  float x = g.gyro.z - biasZ;
+  float y = g.gyro.y - biasY;
+  if (SWAP_AXES) {
+    float temporary = x;
+    x = y;
+    y = temporary;
+  }
+  if (fabsf(x) < DEADZONE) x = 0;
+  if (fabsf(y) < DEADZONE) y = 0;
+  float sensitivity = SENSITIVITY * (1 + sqrtf(x*x + y*y) * 0.2f);
+  int moveX = constrain((int)(X_DIRECTION*x*sensitivity), -127, 127);
+  int moveY = constrain((int)(Y_DIRECTION*y*(sensitivity+2)), -127, 127);
+
+  // Opposite scroll buttons cancel. Scroll repeats without blocking motion.
+  int scroll = (int)upButton.pressed - (int)downButton.pressed;
+  int wheel = 0;
+  if (scroll != 0 && (scroll != previousScroll || now-lastScroll >= SCROLL_MS)) {
+    wheel = scroll;
+    lastScroll = now;
+  }
+  previousScroll = scroll;
+#if CEDD_SIMULATION
+  static unsigned long lastPrint = 0;
+  if ((moveX || moveY) && now-lastPrint >= 100) {
+    Serial.print("MOVE x=");
+    Serial.print(moveX);
+    Serial.print(" y=");
+    Serial.println(moveY);
+    lastPrint = now;
+  }
+  if (wheel) Serial.println(wheel > 0 ? "SCROLL up" : "SCROLL down");
+#else
+  if (moveX || moveY || wheel) bleMouse.move(moveX, moveY, wheel);
+#endif
 }
