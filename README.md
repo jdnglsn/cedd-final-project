@@ -2,6 +2,11 @@
 
 Arduino project for an ESP32 and MPU6050 Bluetooth air mouse.
 
+New collaborators should read [CONTRIBUTING.md](CONTRIBUTING.md) for setup,
+commits, synchronization, and pull requests. Use the
+[hardware test record](docs/HARDWARE_TESTING.md) to share physical test results.
+Report problems or propose tasks through GitHub Issues using the templates.
+
 ## Status
 
 `CEDD/CEDD.ino` contains the Circuit Forge Version 2.0 air-mouse firmware
