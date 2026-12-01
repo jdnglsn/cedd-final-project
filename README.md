@@ -4,14 +4,14 @@ Arduino project for an ESP32 and MPU6050 Bluetooth air mouse.
 
 ## Status
 
-Repository setup only. `CEDD/CEDD.ino` is intentionally empty; firmware has
-not been implemented, compiled, or tested on hardware.
+`CEDD/CEDD.ino` contains the original Circuit Forge Version 2.0 ESP32 BLE
+air-mouse firmware. Compilation and hardware testing are pending.
 
 ## Project layout
 
 ```text
 CEDD/
-  CEDD.ino       Arduino sketch (empty placeholder)
+  CEDD.ino       ESP32 BLE air-mouse sketch
 .gitignore      Generated files and local configuration exclusions
 .gitattributes  Consistent text line endings
 AGENTS.md       Contributor/agent workflow
@@ -31,8 +31,12 @@ README.md       Project setup and status
 3. Keep the sketch inside the `CEDD` folder so Arduino's sketch naming
    requirement remains satisfied.
 
-The empty placeholder is not an uploadable program yet. Board settings,
-library versions, and wiring will be documented when firmware is added.
+Install ESP32 board support and the ESP32 BLE Mouse (T-vK), Adafruit MPU6050,
+Adafruit Unified Sensor, and Adafruit BusIO libraries before compiling.
+The upstream sketch uses GPIO 21/22 for SDA/SCL and buttons connected to GND
+on GPIO 18 (left), 19 (right), 14 (scroll up), and 27 (scroll down).
+Pair with `ESP32 BLE Mouse` after uploading. Bluetooth functionality requires
+physical hardware because Wokwi does not simulate ESP32 Bluetooth.
 
 ## Planned hardware
 
@@ -87,4 +91,5 @@ change in a `BREAKING CHANGE:` footer.
 
 The planned design is informed by
 [Circuit Forge's Air Mouse project](https://github.com/udit1567/Circuit_forge/tree/main/Air%20Mouse),
-particularly its ESP32 BLE version. No upstream firmware is included at this stage.
+The sketch is imported from its Version 2.0 ESP32 BLE `main.ino` without
+functional changes (upstream Git blob `4a6c2e55077c87842c9c85b2e18eedafecbd272d`).
