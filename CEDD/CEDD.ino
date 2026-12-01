@@ -1,4 +1,4 @@
-// Use 1 for Wokwi, 0 for Bluetooth hardware.
+// 1 for Wokwi, 0 for Bluetooth hardware.
 #ifndef CEDD_SIMULATION
 #define CEDD_SIMULATION 0
 #endif
@@ -14,10 +14,18 @@ BleMouse bleMouse("ESP32 BLE Mouse");
 // Gyro readings and deadzone are in radians/second.
 constexpr int SDA_PIN = 21, SCL_PIN = 22;
 constexpr int LEFT_PIN = 18, RIGHT_PIN = 19, UP_PIN = 14, DOWN_PIN = 27;
-constexpr float SENSITIVITY = 10.0f, DEADZONE = 0.03f;
+// Conservative starting speed for the first physical test.
+constexpr float SENSITIVITY = 5.0f, DEADZONE = 0.03f;
 constexpr bool SWAP_AXES = false;
 constexpr int X_DIRECTION = -1, Y_DIRECTION = 1;
 constexpr unsigned long SAMPLE_MS = 5, DEBOUNCE_MS = 25, SCROLL_MS = 150;
+constexpr unsigned long SENSOR_SETTLE_MS = 1000;
+constexpr int CALIBRATION_SAMPLES = 400;
+constexpr unsigned long CALIBRATION_SAMPLE_MS = 5;
+constexpr uint8_t MPU_ADDRESS = 0x68; // AD0 low
+static_assert(SAMPLE_MS > 0 && CALIBRATION_SAMPLES > 0, "Timing/sample count must be positive");
+static_assert(X_DIRECTION == -1 || X_DIRECTION == 1, "X direction must be -1 or 1");
+static_assert(Y_DIRECTION == -1 || Y_DIRECTION == 1, "Y direction must be -1 or 1");
 Adafruit_MPU6050 mpu;
 float biasY = 0, biasZ = 0;
 unsigned long lastSample = 0, lastScroll = 0;
@@ -63,7 +71,7 @@ void setup() {
   pinMode(UP_PIN, INPUT_PULLUP);
   pinMode(DOWN_PIN, INPUT_PULLUP);
   Wire.begin(SDA_PIN, SCL_PIN);
-  if (!mpu.begin()) {
+  if (!mpu.begin(MPU_ADDRESS)) {
     Serial.println("MPU6050 not found: check power and I2C wiring.");
     while (true) delay(100);
   }
@@ -71,17 +79,20 @@ void setup() {
   mpu.setGyroRange(MPU6050_RANGE_500_DEG);
   mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
   Serial.println("Calibration: keep sensor still for about 3 seconds.");
-  delay(1000);
-  constexpr int SAMPLES = 400;
-  for (int i = 0; i < SAMPLES; ++i) {
+  delay(SENSOR_SETTLE_MS);
+  for (int i = 0; i < CALIBRATION_SAMPLES; ++i) {
     sensors_event_t a, g, temperature;
     mpu.getEvent(&a, &g, &temperature);
     biasY += g.gyro.y;
     biasZ += g.gyro.z;
-    delay(5);
+    delay(CALIBRATION_SAMPLE_MS);
   }
-  biasY /= SAMPLES;
-  biasZ /= SAMPLES;
+  biasY /= CALIBRATION_SAMPLES;
+  biasZ /= CALIBRATION_SAMPLES;
+  Serial.print("Gyro bias Y/Z (rad/s): ");
+  Serial.print(biasY, 5);
+  Serial.print(" / ");
+  Serial.println(biasZ, 5);
   Serial.println("Calibration complete. Reset while still to recalibrate.");
 #if CEDD_SIMULATION
   Serial.println("SIMULATION ready: adjust rotation Y/Z and press buttons.");

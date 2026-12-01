@@ -15,8 +15,9 @@ The previous version passed Wokwi input testing. The updated calibration,
 debounce, and scrolling behavior requires another interactive test.
 Physical testing is pending.
 Both updated modes compile for ESP32 Dev Module using the installed toolchain.
-Hardware mode uses 1,142,825 bytes of flash and 39,556 bytes of RAM.
-Simulation mode uses 288,093 bytes of flash and 21,908 bytes of RAM.
+The current hardware configuration compiles using 1,143,621 bytes of flash and
+39,556 bytes of RAM. The earlier simulation build used 288,093 bytes of flash
+and 21,908 bytes of RAM; simulation was not rebuilt for the latest defaults.
 
 ## Physical hardware test
 
@@ -38,12 +39,18 @@ Simulation mode uses 288,093 bytes of flash and 21,908 bytes of RAM.
 8. Hold the sensor still to check drift, then rotate gently in both directions
    on each axis. Test clicks, click-and-drag, scrolling, and reconnection after restart.
 
-Start with `SENSITIVITY = 10.0`. Reduce it if movement is too fast.
+The hardware default is `SENSITIVITY = 5.0` for a slower first test.
+This is a starting value pending physical testing. Increase it for faster movement.
 Increase `DEADZONE` gradually if small gyro readings cause unwanted movement.
 Reset the board while stationary to repeat calibration if drift occurs.
 Calibration assumes the sensor remains still during measurement.
 Adjust `SWAP_AXES`, `X_DIRECTION`, and `Y_DIRECTION` for sensor mounting.
 Pin assignments and timing constants are grouped at the top of the sketch.
+The default MPU6050 address is `0x68` (AD0 low). Startup waits 1 second,
+then averages 400 gyro samples spaced 5 ms apart. Bias values print at startup.
+SDA/SCL use GPIO 21/22. The default axes use Z for horizontal and Y for vertical,
+with X inverted. These directions assume the mounting used by the reference
+design and may need adjustment after assembly.
 Buttons use 25 ms debounce. Scrolling repeats every 150 ms without pausing
 pointer movement. Holding both scroll buttons cancels scrolling.
 Serial Monitor reports Bluetooth connection and disconnection transitions.
