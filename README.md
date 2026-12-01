@@ -4,8 +4,31 @@ Arduino project for an ESP32 and MPU6050 Bluetooth air mouse.
 
 ## Status
 
-`CEDD/CEDD.ino` contains the original Circuit Forge Version 2.0 ESP32 BLE
-air-mouse firmware. Compilation and hardware testing are pending.
+`CEDD/CEDD.ino` contains the Circuit Forge Version 2.0 air-mouse firmware
+with a selectable Wokwi simulation mode. Compilation and hardware testing are pending.
+
+## Wokwi simulation
+
+1. Create an ESP32 project at https://wokwi.com/.
+2. Copy `CEDD/CEDD.ino` into Wokwi's `sketch.ino`.
+3. Replace Wokwi's `diagram.json` with `CEDD/diagram.json`.
+4. Add `libraries.txt` using the contents of `CEDD/libraries.txt`.
+5. Keep `CEDD_SIMULATION` set to `1` and start the simulation.
+6. Open Serial Monitor at 115200 baud. Confirm the `SIMULATION ready` message.
+7. Click the MPU6050 and adjust rotation Z for horizontal movement and
+   rotation Y for vertical movement. Nonzero movement prints `MOVE x=... y=...`.
+8. Press the labeled buttons or keyboard keys L/R/U/D with the diagram focused.
+   Confirm left/right press and release messages and scroll direction messages.
+
+With rotation Y/Z at zero, no movement messages should appear. Test both
+positive and negative rotation values. Movement reports are limited to ten
+per second for readability. The diagram disables simulated contact bounce.
+This checks input processing through serial output. Bluetooth pairing and
+actual cursor movement require physical hardware.
+
+For hardware, change `CEDD_SIMULATION` to `0` and install the T-vK ESP32 BLE
+Mouse library in addition to the Adafruit dependencies. The default mode is
+simulation so the Wokwi build excludes Bluetooth headers and initialization.
 
 ## Project layout
 
@@ -91,5 +114,5 @@ change in a `BREAKING CHANGE:` footer.
 
 The planned design is informed by
 [Circuit Forge's Air Mouse project](https://github.com/udit1567/Circuit_forge/tree/main/Air%20Mouse),
-The sketch is imported from its Version 2.0 ESP32 BLE `main.ino` without
-functional changes (upstream Git blob `4a6c2e55077c87842c9c85b2e18eedafecbd272d`).
+The sketch is adapted from its Version 2.0 ESP32 BLE `main.ino`
+(upstream Git blob `4a6c2e55077c87842c9c85b2e18eedafecbd272d`).
