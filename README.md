@@ -57,6 +57,52 @@ Serial Monitor reports Bluetooth connection and disconnection transitions.
 Disconnect power to stop the device during testing. Fast rotations are clamped
 to the BLE mouse report range to prevent movement values from wrapping.
 
+## Adjusting the mouse configuration
+
+Open `CEDD/CEDD.ino` and edit the constants near the top. Change one setting
+at a time so you can tell whether it improves the result.
+
+| Observed behavior | Setting | Adjustment to try |
+| --- | --- | --- |
+| Cursor too fast | `SENSITIVITY` | Reduce `5.0f` to `3.0f` |
+| Cursor too slow | `SENSITIVITY` | Increase `5.0f` to `7.0f` |
+| Cursor drifts while still | Calibration, then `DEADZONE` | Reset while stationary first. If needed, increase `0.03f` to `0.05f` |
+| Small movements are ignored | `DEADZONE` | Try `0.02f`, then check for drift |
+| Left/right reversed | `X_DIRECTION` | Change `-1` to `1` |
+| Up/down reversed | `Y_DIRECTION` | Change `1` to `-1` |
+| Horizontal and vertical swapped | `SWAP_AXES` | Change `false` to `true`, then check direction signs |
+| Scroll repeats too fast | `SCROLL_MS` | Increase `150` to `250` milliseconds |
+| Scroll repeats too slowly | `SCROLL_MS` | Reduce `150` to `100` milliseconds |
+
+For example, this configuration uses a slower starting speed.
+
+```cpp
+constexpr float SENSITIVITY = 3.0f, DEADZONE = 0.03f;
+constexpr bool SWAP_AXES = false;
+constexpr int X_DIRECTION = -1, Y_DIRECTION = 1;
+```
+
+### Apply and test a setting
+
+1. Keep `CEDD_SIMULATION` at `0` for hardware testing.
+2. Save the sketch and click Upload. Arduino IDE compiles it automatically.
+3. Keep the sensor still for about three seconds after the ESP32 restarts.
+   Wait for calibration to complete before moving it.
+4. Allow Bluetooth to reconnect. First use requires pairing with
+   `ESP32 BLE Mouse`; subsequent uploads usually preserve the pairing.
+5. Leave the device stationary for 30 seconds to check drift.
+6. Check horizontal and vertical movement in both directions. Correct swapped
+   axes first, then direction signs.
+7. Try selecting small desktop targets and dragging an item. Adjust sensitivity
+   for comfortable speed, then check the deadzone for small movements.
+8. Test scrolling while moving and confirm both remain responsive.
+9. Record the final values and sensor mounting orientation in your hardware
+   test record. Commit tested settings to `dev` with a Conventional Commit.
+
+Keep pin assignments matched to the physical wiring. Deadzone values use
+radians per second. Calibration timing and debounce defaults can remain at
+their existing values for the initial hardware test.
+
 ## Wokwi simulation
 
 1. Create an ESP32 project at https://wokwi.com/.
