@@ -5,7 +5,34 @@ Arduino project for an ESP32 and MPU6050 Bluetooth air mouse.
 ## Status
 
 `CEDD/CEDD.ino` contains the Circuit Forge Version 2.0 air-mouse firmware
-with a selectable Wokwi simulation mode. Compilation and hardware testing are pending.
+with a selectable Wokwi simulation mode. Hardware Bluetooth mode is the default.
+Wokwi compilation, initialization, buttons, and movement directions were tested.
+Hardware compilation and physical testing are pending.
+
+## Physical hardware test
+
+1. Open `CEDD/CEDD.ino` in Arduino IDE. Keep `CEDD_SIMULATION` set to `0`.
+2. For the original ESP-WROOM-32 development board, select ESP32 Dev Module.
+   Use Espressif ESP32 core 2.0.17 as the compatibility starting point for the
+   original T-vK ESP32 BLE Mouse library. Newer cores may require library changes.
+3. Install T-vK ESP32 BLE Mouse from its GitHub release ZIP using Arduino IDE's
+   Add .ZIP Library menu. Install Adafruit MPU6050, Adafruit Unified Sensor,
+   and Adafruit BusIO through Library Manager.
+4. Connect MPU6050 VCC to 3V3, GND to GND, SDA to GPIO 21, and SCL to GPIO 22.
+   Connect each button between its GPIO and GND, using separate contact groups.
+   Left click uses 18, right click 19, scroll up 14, and scroll down 27.
+5. Select the board's COM port, verify, and upload using a USB data cable.
+6. Open Serial Monitor at 115200 baud and confirm setup completes. If it reports
+   MPU6050 not found, inspect sensor power and I2C wiring before continuing.
+7. Pair `ESP32 BLE Mouse` in the computer's Bluetooth settings.
+8. Hold the sensor still to check drift, then rotate gently in both directions
+   on each axis. Test clicks, click-and-drag, scrolling, and reconnection after restart.
+
+Start with `baseSensitivity = 10.0`. Reduce it if movement is too fast.
+Increase `threshold` gradually if small gyro readings cause unwanted movement.
+The sketch has no gyro-bias calibration, so stationary drift may need further work.
+Disconnect power to stop the device during testing. Fast rotations are clamped
+to the BLE mouse report range to prevent movement values from wrapping.
 
 ## Wokwi simulation
 
@@ -13,7 +40,7 @@ with a selectable Wokwi simulation mode. Compilation and hardware testing are pe
 2. Copy `CEDD/CEDD.ino` into Wokwi's `sketch.ino`.
 3. Replace Wokwi's `diagram.json` with `CEDD/diagram.json`.
 4. Add `libraries.txt` using the contents of `CEDD/libraries.txt`.
-5. Keep `CEDD_SIMULATION` set to `1` and start the simulation.
+5. Change `CEDD_SIMULATION` to `1` and start the simulation.
 6. Open Serial Monitor at 115200 baud. Confirm the `SIMULATION ready` message.
 7. Click the MPU6050 and adjust rotation Z for horizontal movement and
    rotation Y for vertical movement. Nonzero movement prints `MOVE x=... y=...`.
@@ -27,8 +54,8 @@ This checks input processing through serial output. Bluetooth pairing and
 actual cursor movement require physical hardware.
 
 For hardware, change `CEDD_SIMULATION` to `0` and install the T-vK ESP32 BLE
-Mouse library in addition to the Adafruit dependencies. The default mode is
-simulation so the Wokwi build excludes Bluetooth headers and initialization.
+Mouse library in addition to the Adafruit dependencies. Simulation mode excludes
+Bluetooth headers and initialization from the Wokwi build.
 
 ## Project layout
 

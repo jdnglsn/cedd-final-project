@@ -1,5 +1,5 @@
 // Set to 1 for Wokwi Serial Monitor output, 0 for physical BLE hardware.
-#define CEDD_SIMULATION 1
+#define CEDD_SIMULATION 0
 
 #if !CEDD_SIMULATION
 #include <BleMouse.h>
@@ -99,7 +99,10 @@ void loop() {
         lastReport = millis();
       }
 #else
-      bleMouse.move((int)-moveX, (int)moveY); // invert X for natural feel
+      // BLE relative movement is a signed 8-bit value. Clamp fast rotations.
+      int reportX = constrain((int)-moveX, -127, 127);
+      int reportY = constrain((int)moveY, -127, 127);
+      bleMouse.move(reportX, reportY); // invert X for natural feel
 #endif
     }
 
