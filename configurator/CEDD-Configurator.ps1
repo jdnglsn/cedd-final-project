@@ -4,7 +4,7 @@ Add-Type -AssemblyName System.Drawing
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'CEDD Air Mouse Configuration'
-$form.ClientSize = [Drawing.Size]::new(460, 590)
+$form.ClientSize = [Drawing.Size]::new(500, 410)
 $form.AutoScaleMode = 'Dpi'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
@@ -14,16 +14,32 @@ function Add-Control($type, $text, $x, $y, $width, $height = 28) {
     $control = New-Object "Windows.Forms.$type"
     $control.Text = $text
     $control.SetBounds($x, $y, $width, $height)
-    $form.Controls.Add($control)
+    $controlParent.Controls.Add($control)
     return $control
 }
 
-$ports = Add-Control ComboBox '' 20 20 150
-$ports.DropDownStyle = 'DropDownList'
-$refresh = Add-Control Button 'Refresh ports' 180 18 110
-$read = Add-Control Button 'Connect / read' 300 18 140
-$connection = Add-Control Label 'No device' 20 49 420 20
+$controlParent = $form
+$tabs = Add-Control TabControl '' 12 12 476 308
+$tabs.AccessibleName = 'Configuration sections'
+$mouseTab = [Windows.Forms.TabPage]::new('Mouse')
+$pointerTab = [Windows.Forms.TabPage]::new('Pointer')
+$presetTab = [Windows.Forms.TabPage]::new('Presets')
+$demoTab = [Windows.Forms.TabPage]::new('Demo')
+$tabs.TabPages.AddRange(@($mouseTab, $pointerTab, $presetTab, $demoTab))
+$connection = Add-Control Label 'No device' 20 332 460 23
 $connection.Font = [Drawing.Font]::new($connection.Font, [Drawing.FontStyle]::Bold)
+$status = Add-Control Label 'Choose a COM port to connect, or open Demo.' 20 357 460 42
+
+$controlParent = $mouseTab
+$null = Add-Control Label 'USB serial port' 16 20 430 22
+$ports = Add-Control ComboBox '' 16 48 148
+$ports.AccessibleName = 'USB serial port'
+$ports.DropDownStyle = 'DropDownList'
+$refresh = Add-Control Button 'Refresh ports' 174 46 110
+$read = Add-Control Button 'Connect / read' 294 46 146
+$null = Add-Control Label 'Turn off Demo mode before connecting. Close Arduino Serial Monitor to free the COM port.' 16 90 430 50
+
+$controlParent = $pointerTab
 $null = Add-Control Label 'Pointer sensitivity' 20 68 155
 $gain = Add-Control NumericUpDown '' 195 65 115
 $gain.DecimalPlaces = 2
@@ -46,19 +62,22 @@ $flipX.Checked = $true
 $apply = Add-Control Button 'Apply' 20 216 120
 $save = Add-Control Button 'Save to mouse' 151 216 148
 $defaults = Add-Control Button 'Try defaults' 310 216 130
-$status = Add-Control Label 'Close Arduino Serial Monitor before connecting.' 20 251 420 45
-$null = Add-Control Label 'Presets on this PC' 20 300 420 20
-$presetPicker = Add-Control ComboBox '' 20 324 150
+$null = Add-Control Label 'Apply and save are available after connecting on the Mouse tab.' 20 248 420 28
+$controlParent = $presetTab
+$null = Add-Control Label 'Presets on this PC' 16 22 430 22
+$null = Add-Control Label 'Load a preset into Pointer. Edit the values there, then return here to save them to a slot.' 16 94 430 54
+$presetPicker = Add-Control ComboBox '' 16 51 148
 $presetPicker.DropDownStyle = 'DropDownList'
 $presetPicker.AccessibleName = 'Preset'
-$loadPreset = Add-Control Button 'Load preset' 180 322 120
-$savePreset = Add-Control Button 'Save preset' 310 322 130
-$demo = Add-Control CheckBox 'Demo mode (no mouse required)' 20 369 420
-$null = Add-Control Label 'Simulate rotation with the sliders and watch the dot move.' 20 403 420 25
-$null = Add-Control Label 'Horizontal' 20 433 85
-$horizontal = Add-Control TrackBar '' 105 425 335 32
-$null = Add-Control Label 'Vertical' 20 469 85
-$vertical = Add-Control TrackBar '' 105 461 335 32
+$loadPreset = Add-Control Button 'Load preset' 174 49 120
+$savePreset = Add-Control Button 'Save preset' 304 49 136
+$controlParent = $demoTab
+$demo = Add-Control CheckBox 'Demo mode (no mouse required)' 16 12 430
+$null = Add-Control Label 'Simulate rotation with the sliders and watch the dot move.' 16 48 430 25
+$null = Add-Control Label 'Horizontal' 16 82 85
+$horizontal = Add-Control TrackBar '' 105 75 335 32
+$null = Add-Control Label 'Vertical' 16 119 85
+$vertical = Add-Control TrackBar '' 105 112 335 32
 foreach ($slider in @($horizontal, $vertical)) {
     $slider.Minimum = -300
     $slider.Maximum = 300
@@ -67,14 +86,14 @@ foreach ($slider in @($horizontal, $vertical)) {
 }
 $horizontal.AccessibleName = 'Simulated horizontal gyro rotation'
 $vertical.AccessibleName = 'Simulated vertical gyro rotation'
-$preview = Add-Control Panel '' 20 497 320 72
+$preview = Add-Control Panel '' 16 153 320 99
 $preview.BorderStyle = 'FixedSingle'
 $preview.BackColor = [Drawing.Color]::White
 $dot = New-Object Windows.Forms.Label
 $dot.Size = [Drawing.Size]::new(10, 10)
 $dot.BackColor = [Drawing.Color]::DarkBlue
 $preview.Controls.Add($dot)
-$center = Add-Control Button 'Reset demo' 350 513 90
+$center = Add-Control Button 'Reset demo' 350 186 90
 $previewTimer = New-Object Windows.Forms.Timer
 $previewTimer.Interval = 25
 $connectionTimer = New-Object Windows.Forms.Timer
@@ -197,7 +216,7 @@ function Run-Action($action, $success, [switch]$LocalOnly) {
 
 $refresh.Add_Click({ Refresh-Ports })
 $ports.Add_SelectedIndexChanged({ Reset-Connection })
-$read.Add_Click({ Run-Action { $script:saved = $false; Read-Settings } 'Read the active settings from the mouse.' })
+$read.Add_Click({ Run-Action { $script:saved = $false; Read-Settings; $tabs.SelectedTab = $pointerTab } 'Read the active settings from the mouse.' })
 $apply.Add_Click({ Run-Action { Apply-Settings } 'Applied. Try the mouse now. Save to keep these settings.' })
 $save.Add_Click({
     Run-Action {
@@ -253,7 +272,7 @@ Set-Fields '5 0.030 0 -1 1'
 foreach ($name in $presets.Keys) { [void]$presetPicker.Items.Add($name) }
 $presetPicker.SelectedItem = 'Normal'
 $loadPreset.Add_Click({
-    Run-Action { Set-Fields $presets[$presetPicker.SelectedItem] } 'Preset loaded into the controls.' -LocalOnly
+    Run-Action { Set-Fields $presets[$presetPicker.SelectedItem]; $tabs.SelectedTab = $pointerTab } 'Preset loaded into the controls.' -LocalOnly
 })
 $savePreset.Add_Click({
     Run-Action {
@@ -272,6 +291,7 @@ $connectionTimer.Add_Tick({
 $form.Add_FormClosed({ $previewTimer.Dispose(); $connectionTimer.Dispose(); Close-Port })
 Refresh-Ports
 $demo.Checked = $ports.Items.Count -eq 0
+if ($demo.Checked) { $tabs.SelectedTab = $demoTab }
 $horizontal.Enabled = $vertical.Enabled = $center.Enabled = $demo.Checked
 Reset-Preview
 Update-Connection

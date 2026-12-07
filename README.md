@@ -68,9 +68,10 @@ to the BLE mouse report range to prevent movement values from wrapping.
    powershell.exe -NoProfile -STA -File .\configurator\CEDD-Configurator.ps1
    ```
 
-4. Select the ESP32 COM port and click **Connect / read**. If the board restarts
+4. Turn off **Demo mode** if enabled. On the **Mouse** tab, select the ESP32
+   COM port and click **Connect / read**. If the board restarts
    when the app opens the port, wait for startup calibration and click again.
-5. Change a setting and click **Apply** to try it immediately. Click **Save
+5. On **Pointer**, change a setting and click **Apply** to try it immediately. Click **Save
    to mouse** to apply the current values and store them across restarts.
    **Try defaults** applies the factory
    values temporarily. Save again if you want to keep those defaults.
@@ -81,11 +82,11 @@ Device actions unlock after **Connect / read** gets a valid CEDD settings reply.
 The connection label shows the selected port once verified and confirms when
 settings are saved to the mouse.
 
-**Demo mode** works without hardware. Move the Horizontal and Vertical sliders
+The **Demo** tab works without hardware. Move the Horizontal and Vertical sliders
 to simulate gyro rotation and see how the settings affect the dot. **Reset demo**
 centers the dot and zeroes the simulated rotation.
 
-**Presets on this PC** starts with Precision (3), Normal (5), and Fast (8).
+The **Presets** tab starts with Precision (3), Normal (5), and Fast (8).
 Choose a slot and click **Load preset** to populate the controls. Edit the
 values and click **Save preset** to update that slot on this PC. To use the
 preset on the mouse, connect it and click **Load preset**, then **Apply** or
