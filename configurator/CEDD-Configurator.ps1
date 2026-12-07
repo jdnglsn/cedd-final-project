@@ -4,7 +4,7 @@ Add-Type -AssemblyName System.Drawing
 
 $form = New-Object Windows.Forms.Form
 $form.Text = 'CEDD Air Mouse Configuration'
-$form.ClientSize = [Drawing.Size]::new(500, 410)
+$form.ClientSize = [Drawing.Size]::new(500, 483)
 $form.AutoScaleMode = 'Dpi'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
@@ -19,16 +19,16 @@ function Add-Control($type, $text, $x, $y, $width, $height = 28) {
 }
 
 $controlParent = $form
-$tabs = Add-Control TabControl '' 12 12 476 308
+$tabs = Add-Control TabControl '' 12 12 476 381
 $tabs.AccessibleName = 'Configuration sections'
 $mouseTab = [Windows.Forms.TabPage]::new('Mouse')
 $pointerTab = [Windows.Forms.TabPage]::new('Pointer')
 $presetTab = [Windows.Forms.TabPage]::new('Presets')
 $demoTab = [Windows.Forms.TabPage]::new('Demo')
 $tabs.TabPages.AddRange(@($mouseTab, $pointerTab, $presetTab, $demoTab))
-$connection = Add-Control Label 'No device' 20 332 460 23
+$connection = Add-Control Label 'No device' 20 405 460 23
 $connection.Font = [Drawing.Font]::new($connection.Font, [Drawing.FontStyle]::Bold)
-$status = Add-Control Label 'Choose a COM port to connect, or open Demo.' 20 357 460 42
+$status = Add-Control Label 'Choose a COM port to connect, or open Demo.' 20 430 460 42
 
 $controlParent = $mouseTab
 $null = Add-Control Label 'USB serial port' 16 20 430 22
@@ -98,6 +98,9 @@ $dot.Size = [Drawing.Size]::new(10, 10)
 $dot.BackColor = [Drawing.Color]::DarkBlue
 $preview.Controls.Add($dot)
 $center = Add-Control Button 'Reset demo' 350 186 90
+$demoInput = Add-Control Label '' 16 264 430 22
+$demoOutput = Add-Control Label '' 16 288 430 22
+$demoState = Add-Control Label '' 16 312 430 22
 $previewTimer = New-Object Windows.Forms.Timer
 $previewTimer.Interval = 25
 $connectionTimer = New-Object Windows.Forms.Timer
@@ -240,19 +243,34 @@ function Reset-Preview {
     $horizontal.Value = $vertical.Value = 0
     $dot.Left = [int](($preview.ClientSize.Width - $dot.Width) / 2)
     $dot.Top = [int](($preview.ClientSize.Height - $dot.Height) / 2)
+    $demoInput.Text = 'Gyro input (rad/s): H 0.00 | V 0.00'
+    $demoOutput.Text = 'Movement per update: X 0 | Y 0'
+    $demoState.Text = if ($demo.Checked) { 'Stationary' } else { 'Demo is off' }
 }
 
 $previewTimer.Add_Tick({
     $x = $horizontal.Value / 100.0
     $y = $vertical.Value / 100.0
+    $demoInput.Text = 'Gyro input (rad/s): H {0:0.00} | V {1:0.00}' -f $x, $y
+    $hasInput = $x -ne 0 -or $y -ne 0
     if ($swap.Checked) { $x, $y = $y, $x }
     if ([Math]::Abs($x) -lt $deadzone.Value) { $x = 0 }
     if ([Math]::Abs($y) -lt $deadzone.Value) { $y = 0 }
     $speed = [double]$gain.Value * (1 + [Math]::Sqrt($x*$x + $y*$y) * 0.2)
     if ($flipX.Checked) { $x = -$x }
     if ($flipY.Checked) { $y = -$y }
-    $dot.Left = [Math]::Max(0, [Math]::Min($preview.ClientSize.Width - $dot.Width, $dot.Left + [int][Math]::Truncate($x * $speed)))
-    $dot.Top = [Math]::Max(0, [Math]::Min($preview.ClientSize.Height - $dot.Height, $dot.Top + [int][Math]::Truncate($y * ($speed + 2))))
+    $moveX = [int][Math]::Truncate($x * $speed)
+    $moveY = [int][Math]::Truncate($y * ($speed + 2))
+    $demoOutput.Text = "Movement per update: X $moveX | Y $moveY"
+    $nextLeft = [Math]::Max(0, [Math]::Min($preview.ClientSize.Width - $dot.Width, $dot.Left + $moveX))
+    $nextTop = [Math]::Max(0, [Math]::Min($preview.ClientSize.Height - $dot.Height, $dot.Top + $moveY))
+    $demoState.Text = if (!$hasInput) { 'Stationary' }
+        elseif ($x -eq 0 -and $y -eq 0) { 'Below deadzone' }
+        elseif ($moveX -eq 0 -and $moveY -eq 0) { 'Movement rounds to zero' }
+        elseif ($nextLeft -eq $dot.Left -and $nextTop -eq $dot.Top) { 'At preview edge' }
+        else { 'Moving' }
+    $dot.Left = $nextLeft
+    $dot.Top = $nextTop
 })
 $demo.Add_CheckedChanged({
     Reset-Connection

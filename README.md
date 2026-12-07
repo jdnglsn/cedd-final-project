@@ -85,7 +85,11 @@ settings are saved to the mouse.
 
 The **Demo** tab works without hardware. Move the Horizontal and Vertical sliders
 to simulate gyro rotation and see how the settings affect the dot. **Reset demo**
-centers the dot and zeroes the simulated rotation.
+centers the dot and zeroes the simulated rotation. The live readout shows
+rotation in rad/s, the signed movement per preview update, and why movement
+may stop. A nonzero output at the preview edge still indicates a movement
+command. The preview updates more slowly than the ESP32 and stays inside
+the app window.
 
 The **Presets** tab starts with Precision (3), Normal (5), and Fast (8).
 Select a slot to preview its settings and click **Load into Pointer** to use them.
