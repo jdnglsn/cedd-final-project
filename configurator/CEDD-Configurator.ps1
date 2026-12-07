@@ -65,12 +65,13 @@ $defaults = Add-Control Button 'Try defaults' 310 216 130
 $null = Add-Control Label 'Apply and save are available after connecting on the Mouse tab.' 20 248 420 28
 $controlParent = $presetTab
 $null = Add-Control Label 'Presets on this PC' 16 22 430 22
-$null = Add-Control Label 'Load a preset into Pointer. Edit the values there, then return here to save them to a slot.' 16 94 430 54
-$presetPicker = Add-Control ComboBox '' 16 51 148
-$presetPicker.DropDownStyle = 'DropDownList'
-$presetPicker.AccessibleName = 'Preset'
-$loadPreset = Add-Control Button 'Load preset' 174 49 120
-$savePreset = Add-Control Button 'Save preset' 304 49 136
+$presetPicker = Add-Control ListBox '' 16 53 146 92
+$presetPicker.AccessibleName = 'Saved preset slots'
+$presetSummary = Add-Control Label '' 178 53 262 92
+$presetSummary.AccessibleName = 'Selected preset settings'
+$loadPreset = Add-Control Button 'Load into Pointer' 16 154 164
+$savePreset = Add-Control Button 'Overwrite selected preset' 194 154 246
+$null = Add-Control Label 'Overwrite saves the current Pointer settings to the selected slot on this PC.' 16 195 424 54
 $controlParent = $demoTab
 $demo = Add-Control CheckBox 'Demo mode (no mouse required)' 16 12 430
 $null = Add-Control Label 'Simulate rotation with the sliders and watch the dot move.' 16 48 430 25
@@ -269,6 +270,16 @@ if (Test-Path -LiteralPath $presetPath) {
     } catch { $status.Text = 'Some saved presets could not be loaded.' }
 }
 Set-Fields '5 0.030 0 -1 1'
+function Update-PresetSummary {
+    $name = $presetPicker.SelectedItem
+    if (!$name) { return }
+    $speed, $zone, $axes, $x, $y = $presets[$name].Split(' ')
+    $axisLabel = if ($axes -eq '1') { 'Swapped' } else { 'Standard' }
+    $horizontalLabel = if ($x -eq '-1') { 'Inverted' } else { 'Normal' }
+    $verticalLabel = if ($y -eq '-1') { 'Inverted' } else { 'Normal' }
+    $presetSummary.Text = "$name`r`nSensitivity: $speed`r`nDeadzone: $zone rad/s`r`nAxes: $axisLabel`r`nHorizontal: $horizontalLabel | Vertical: $verticalLabel"
+}
+$presetPicker.Add_SelectedIndexChanged({ Update-PresetSummary })
 foreach ($name in $presets.Keys) { [void]$presetPicker.Items.Add($name) }
 $presetPicker.SelectedItem = 'Normal'
 $loadPreset.Add_Click({
@@ -276,9 +287,13 @@ $loadPreset.Add_Click({
 })
 $savePreset.Add_Click({
     Run-Action {
-        $presets[$presetPicker.SelectedItem] = Get-Fields
+        $updatedPresets = [ordered]@{}
+        foreach ($name in $presets.Keys) { $updatedPresets[$name] = $presets[$name] }
+        $updatedPresets[$presetPicker.SelectedItem] = Get-Fields
         $null = New-Item -ItemType Directory -Path (Split-Path $presetPath) -Force -ErrorAction Stop
-        $presets | ConvertTo-Json | Set-Content -LiteralPath $presetPath -Encoding UTF8 -ErrorAction Stop
+        $updatedPresets | ConvertTo-Json | Set-Content -LiteralPath $presetPath -Encoding UTF8 -ErrorAction Stop
+        $presets[$presetPicker.SelectedItem] = $updatedPresets[$presetPicker.SelectedItem]
+        Update-PresetSummary
     } 'Preset saved on this PC.' -LocalOnly
 })
 $connectionTimer.Add_Tick({
