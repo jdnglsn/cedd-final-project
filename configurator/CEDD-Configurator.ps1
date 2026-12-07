@@ -80,6 +80,9 @@ $horizontal = Add-Control TrackBar '' 105 75 335 32
 $null = Add-Control Label 'Vertical' 16 119 85
 $vertical = Add-Control TrackBar '' 105 112 335 32
 foreach ($slider in @($horizontal, $vertical)) {
+    # WinForms otherwise sizes trackbars to their preferred height.
+    $slider.AutoSize = $false
+    $slider.Height = 28
     $slider.Minimum = -300
     $slider.Maximum = 300
     $slider.TickStyle = 'None'
@@ -87,7 +90,7 @@ foreach ($slider in @($horizontal, $vertical)) {
 }
 $horizontal.AccessibleName = 'Simulated horizontal gyro rotation'
 $vertical.AccessibleName = 'Simulated vertical gyro rotation'
-$preview = Add-Control Panel '' 16 153 320 99
+$preview = Add-Control Panel '' 16 158 320 94
 $preview.BorderStyle = 'FixedSingle'
 $preview.BackColor = [Drawing.Color]::White
 $dot = New-Object Windows.Forms.Label
