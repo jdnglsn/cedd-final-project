@@ -6,6 +6,7 @@
 #include <Adafruit_Sensor.h>
 #include <Wire.h>
 #include <math.h>
+#include "MouseSettings.h"
 #if !CEDD_SIMULATION
 #include <BleMouse.h>
 BleMouse bleMouse("ESP32 BLE Mouse");
@@ -14,18 +15,12 @@ BleMouse bleMouse("ESP32 BLE Mouse");
 // Gyro readings and deadzone are in radians/second.
 constexpr int SDA_PIN = 21, SCL_PIN = 22;
 constexpr int LEFT_PIN = 18, RIGHT_PIN = 19, UP_PIN = 14, DOWN_PIN = 27;
-// Conservative starting speed for the first physical test.
-constexpr float SENSITIVITY = 5.0f, DEADZONE = 0.03f;
-constexpr bool SWAP_AXES = false;
-constexpr int X_DIRECTION = -1, Y_DIRECTION = 1;
 constexpr unsigned long SAMPLE_MS = 5, DEBOUNCE_MS = 25, SCROLL_MS = 150;
 constexpr unsigned long SENSOR_SETTLE_MS = 1000;
 constexpr int CALIBRATION_SAMPLES = 400;
 constexpr unsigned long CALIBRATION_SAMPLE_MS = 5;
 constexpr uint8_t MPU_ADDRESS = 0x68; // AD0 low
 static_assert(SAMPLE_MS > 0 && CALIBRATION_SAMPLES > 0, "Timing/sample count must be positive");
-static_assert(X_DIRECTION == -1 || X_DIRECTION == 1, "X direction must be -1 or 1");
-static_assert(Y_DIRECTION == -1 || Y_DIRECTION == 1, "Y direction must be -1 or 1");
 Adafruit_MPU6050 mpu;
 float biasY = 0, biasZ = 0;
 unsigned long lastSample = 0, lastScroll = 0;
@@ -66,6 +61,9 @@ void sendClick(bool pressed, bool &sent, bool left) {
 
 void setup() {
   Serial.begin(115200);
+#if !CEDD_SIMULATION
+  loadSettings();
+#endif
   pinMode(LEFT_PIN, INPUT_PULLUP);
   pinMode(RIGHT_PIN, INPUT_PULLUP);
   pinMode(UP_PIN, INPUT_PULLUP);
@@ -103,6 +101,9 @@ void setup() {
 }
 
 void loop() {
+#if !CEDD_SIMULATION
+  pollSettingsSerial();
+#endif
   unsigned long now = millis();
   if (now - lastSample < SAMPLE_MS) return;
   lastSample = now;
@@ -133,16 +134,16 @@ void loop() {
   mpu.getEvent(&a, &g, &temperature);
   float x = g.gyro.z - biasZ;
   float y = g.gyro.y - biasY;
-  if (SWAP_AXES) {
+  if (mouseSettings.swapAxes) {
     float temporary = x;
     x = y;
     y = temporary;
   }
-  if (fabsf(x) < DEADZONE) x = 0;
-  if (fabsf(y) < DEADZONE) y = 0;
-  float sensitivity = SENSITIVITY * (1 + sqrtf(x*x + y*y) * 0.2f);
-  int moveX = constrain((int)(X_DIRECTION*x*sensitivity), -127, 127);
-  int moveY = constrain((int)(Y_DIRECTION*y*(sensitivity+2)), -127, 127);
+  if (fabsf(x) < mouseSettings.deadzone) x = 0;
+  if (fabsf(y) < mouseSettings.deadzone) y = 0;
+  float sensitivity = mouseSettings.sensitivity * (1 + sqrtf(x*x + y*y) * 0.2f);
+  int moveX = constrain((int)(mouseSettings.xDirection*x*sensitivity), -127, 127);
+  int moveY = constrain((int)(mouseSettings.yDirection*y*(sensitivity+2)), -127, 127);
 
   // Opposite scroll buttons cancel. Scroll repeats without blocking motion.
   int scroll = (int)upButton.pressed - (int)downButton.pressed;
