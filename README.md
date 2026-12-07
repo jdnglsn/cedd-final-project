@@ -39,12 +39,12 @@ and 21,908 bytes of RAM; simulation was not rebuilt for the latest defaults.
 8. Hold the sensor still to check drift, then rotate gently in both directions
    on each axis. Test clicks, click-and-drag, scrolling, and reconnection after restart.
 
-The hardware default is `SENSITIVITY = 5.0` for a slower first test.
+The hardware default is a sensitivity of `5.0` for a slower first test.
 This is a starting value pending physical testing. Increase it for faster movement.
-Increase `DEADZONE` gradually if small gyro readings cause unwanted movement.
+Increase the deadzone gradually if small gyro readings cause unwanted movement.
 Reset the board while stationary to repeat calibration if drift occurs.
 Calibration assumes the sensor remains still during measurement.
-Adjust `SWAP_AXES`, `X_DIRECTION`, and `Y_DIRECTION` for sensor mounting.
+Use the configurator to swap or invert axes for your sensor mounting.
 Pin assignments and timing constants are grouped at the top of the sketch.
 The default MPU6050 address is `0x68` (AD0 low). Startup waits 1 second,
 then averages 400 gyro samples spaced 5 ms apart. Bias values print at startup.
@@ -57,56 +57,41 @@ Serial Monitor reports Bluetooth connection and disconnection transitions.
 Disconnect power to stop the device during testing. Fast rotations are clamped
 to the BLE mouse report range to prevent movement values from wrapping.
 
-## Adjusting the mouse configuration
+## Configure the mouse over USB
 
-Open `CEDD/CEDD.ino` and edit the constants near the top. Change one setting
-at a time so you can tell whether it improves the result.
+1. Upload the updated sketch once in hardware mode (`CEDD_SIMULATION = 0`).
+2. Close Arduino Serial Monitor. Keep the mouse plugged in by USB and still
+   while it calibrates. Pair it over Bluetooth to try changes as you make them.
+3. In Windows PowerShell, from the repository root, run:
 
-| Observed behavior | Setting | Adjustment to try |
-| --- | --- | --- |
-| Cursor too fast | `SENSITIVITY` | Reduce `5.0f` to `3.0f` |
-| Cursor too slow | `SENSITIVITY` | Increase `5.0f` to `7.0f` |
-| Cursor drifts while still | Calibration, then `DEADZONE` | Reset while stationary first. If needed, increase `0.03f` to `0.05f` |
-| Small movements are ignored | `DEADZONE` | Try `0.02f`, then check for drift |
-| Left/right reversed | `X_DIRECTION` | Change `-1` to `1` |
-| Up/down reversed | `Y_DIRECTION` | Change `1` to `-1` |
-| Horizontal and vertical swapped | `SWAP_AXES` | Change `false` to `true`, then check direction signs |
-| Scroll repeats too fast | `SCROLL_MS` | Increase `150` to `250` milliseconds |
-| Scroll repeats too slowly | `SCROLL_MS` | Reduce `150` to `100` milliseconds |
+   ```powershell
+   powershell.exe -NoProfile -STA -File .\configurator\CEDD-Configurator.ps1
+   ```
 
-For example, this configuration uses a slower starting speed.
+4. Select the ESP32 COM port and click **Read mouse**. If the board restarts
+   when the app opens the port, wait for startup calibration and click again.
+5. Change a setting and click **Apply** to try it immediately. Click **Apply
+   and save** to store it across restarts. **Try defaults** applies the factory
+   values temporarily. Save again if you want to keep those defaults.
+6. Close the app to free the COM port for Arduino IDE. The mouse can run over
+   Bluetooth without USB once it has a separate power source.
 
-```cpp
-constexpr float SENSITIVITY = 3.0f, DEADZONE = 0.03f;
-constexpr bool SWAP_AXES = false;
-constexpr int X_DIRECTION = -1, Y_DIRECTION = 1;
-```
+| Symptom | Adjustment |
+| --- | --- |
+| Too fast or too slow | Try sensitivity 3 or 7. The factory value is 5. |
+| Drifts at rest | Reset while stationary first, then try a deadzone of 0.05 rad/s. |
+| Small movements are ignored | Try 0.02 rad/s and check for drift. |
+| Axes swapped | Enable **Swap horizontal and vertical axes**. |
+| Axis moves backward | Toggle the corresponding **Invert** checkbox. |
 
-### Apply and test a setting
-
-1. Keep `CEDD_SIMULATION` at `0` for hardware testing.
-2. Save the sketch and click Upload. Arduino IDE compiles it automatically.
-3. Keep the sensor still for about three seconds after the ESP32 restarts.
-   Wait for calibration to complete before moving it.
-4. Allow Bluetooth to reconnect. First use requires pairing with
-   `ESP32 BLE Mouse`; subsequent uploads usually preserve the pairing.
-5. Leave the device stationary for 30 seconds to check drift.
-6. Check horizontal and vertical movement in both directions. Correct swapped
-   axes first, then direction signs.
-7. Try selecting small desktop targets and dragging an item. Adjust sensitivity
-   for comfortable speed, then check the deadzone for small movements.
-8. Test scrolling while moving and confirm both remain responsive.
-9. Record the final values and sensor mounting orientation in your hardware
-   test record. Commit tested settings to `dev` with a Conventional Commit.
-
-Keep pin assignments matched to the physical wiring. Deadzone values use
-radians per second. Calibration timing and debounce defaults can remain at
-their existing values for the initial hardware test.
+Test one adjustment at a time. Hold the mouse still, move in each direction,
+and try clicking a small target. Power-cycle after saving to check persistence.
+Scroll timing remains adjustable in the sketch via `SCROLL_MS`.
 
 ## Wokwi simulation
 
 1. Create an ESP32 project at https://wokwi.com/.
-2. Copy `CEDD/CEDD.ino` into Wokwi's `sketch.ino`.
+2. Copy `CEDD/CEDD.ino` into Wokwi's `sketch.ino` and add `CEDD/MouseSettings.h` as `MouseSettings.h`.
 3. Replace Wokwi's `diagram.json` with `CEDD/diagram.json`.
 4. Add `libraries.txt` using the contents of `CEDD/libraries.txt`.
 5. Change `CEDD_SIMULATION` to `1` and start the simulation.
