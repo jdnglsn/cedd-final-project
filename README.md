@@ -62,11 +62,12 @@ to the BLE mouse report range to prevent movement values from wrapping.
 1. Upload the updated sketch once in hardware mode (`CEDD_SIMULATION = 0`).
 2. Close Arduino Serial Monitor. Keep the mouse plugged in by USB and still
    while it calibrates. Pair it over Bluetooth to try changes as you make them.
-3. In Windows PowerShell, from the repository root, run:
-
-   ```powershell
-   powershell.exe -NoProfile -STA -File .\configurator\CEDD-Configurator.ps1
-   ```
+3. In File Explorer, open the `configurator` folder and double-click
+   **Open CEDD Configurator.cmd**. If you downloaded a ZIP, extract the full
+   archive first so the launcher and script are in the same folder.
+   The launcher applies `RemoteSigned` only to its PowerShell session. If the
+   trusted repository download is marked as coming from the internet, open
+   the script's **Properties** and choose **Unblock** if available.
 
 4. Turn off **Demo mode** if enabled. On the **Mouse** tab, select the ESP32
    COM port and click **Connect / read**. If the board restarts
