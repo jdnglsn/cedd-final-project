@@ -87,9 +87,10 @@ to simulate gyro rotation and see how the settings affect the dot. **Reset demo*
 centers the dot and zeroes the simulated rotation.
 
 The **Presets** tab starts with Precision (3), Normal (5), and Fast (8).
-Choose a slot and click **Load preset** to populate the controls. Edit the
-values and click **Save preset** to update that slot on this PC. To use the
-preset on the mouse, connect it and click **Load preset**, then **Apply** or
+Select a slot to preview its settings and click **Load into Pointer** to use them.
+To update a slot on this PC, edit the Pointer values, return to Presets, select
+the slot, and click **Overwrite selected preset**. To use the
+preset on the mouse, connect it and click **Load into Pointer**, then **Apply** or
 **Save to mouse**. Connecting reads the mouse's active settings first.
 
 | Symptom | Adjustment |
