@@ -25,7 +25,8 @@ Adafruit_MPU6050 mpu;
 float biasY = 0, biasZ = 0;
 unsigned long lastSample = 0, lastScroll = 0;
 int previousScroll = 0;
-bool wasConnected = false, sentLeft = false, sentRight = false;
+bool wasConnected = false;
+bool sentAction[ACTION_COUNT] = {}; // which click-type actions are currently held
 
 struct Button {
   int pin;
@@ -41,22 +42,63 @@ struct Button {
     if (now - changedAt >= DEBOUNCE_MS) pressed = raw;
   }
 };
-Button leftButton = {LEFT_PIN, false, false, 0};
-Button rightButton = {RIGHT_PIN, false, false, 0};
-Button upButton = {UP_PIN, false, false, 0};
-Button downButton = {DOWN_PIN, false, false, 0};
+// Order matches mouseSettings.buttonMap: left, right, up, down.
+Button buttons[BUTTON_COUNT] = {
+  {LEFT_PIN, false, false, 0},
+  {RIGHT_PIN, false, false, 0},
+  {UP_PIN, false, false, 0},
+  {DOWN_PIN, false, false, 0},
+};
 
-void sendClick(bool pressed, bool &sent, bool left) {
-  if (pressed == sent) return;
 #if CEDD_SIMULATION
-  Serial.print(left ? "LEFT " : "RIGHT ");
-  Serial.println(pressed ? "pressed" : "released");
+const char *const ACTION_NAMES[ACTION_COUNT] = {
+  "LEFT", "RIGHT", "MIDDLE", "BACK", "FORWARD",
+  "SCROLL UP", "SCROLL DOWN", "CLUTCH", "DISABLED"
+};
 #else
-  uint8_t mask = left ? MOUSE_LEFT : MOUSE_RIGHT;
+uint8_t clickMask(int action) {
+  switch (action) {
+    case ACTION_LEFT: return MOUSE_LEFT;
+    case ACTION_RIGHT: return MOUSE_RIGHT;
+    case ACTION_MIDDLE: return MOUSE_MIDDLE;
+    case ACTION_BACK: return MOUSE_BACK;
+    case ACTION_FORWARD: return MOUSE_FORWARD;
+    default: return 0;
+  }
+}
+#endif
+
+// Press or release a click-type action (left/right/middle/back/forward).
+void sendAction(int action, bool pressed) {
+#if CEDD_SIMULATION
+  Serial.print(ACTION_NAMES[action]);
+  Serial.println(pressed ? " pressed" : " released");
+#else
+  uint8_t mask = clickMask(action);
+  if (!mask) return;
   if (pressed) bleMouse.press(mask);
   else bleMouse.release(mask);
 #endif
-  sent = pressed;
+}
+
+// Measures gyro bias while the sensor is still. Used at startup and by
+// the configurator's Recalibrate button (CEDD CALIBRATE).
+void calibrateGyro(unsigned long settleMs) {
+  delay(settleMs);
+  float sumY = 0, sumZ = 0;
+  for (int i = 0; i < CALIBRATION_SAMPLES; ++i) {
+    sensors_event_t a, g, temperature;
+    mpu.getEvent(&a, &g, &temperature);
+    sumY += g.gyro.y;
+    sumZ += g.gyro.z;
+    delay(CALIBRATION_SAMPLE_MS);
+  }
+  biasY = sumY / CALIBRATION_SAMPLES;
+  biasZ = sumZ / CALIBRATION_SAMPLES;
+  Serial.print("Gyro bias Y/Z (rad/s): ");
+  Serial.print(biasY, 5);
+  Serial.print(" / ");
+  Serial.println(biasZ, 5);
 }
 
 void setup() {
@@ -64,10 +106,7 @@ void setup() {
 #if !CEDD_SIMULATION
   loadSettings();
 #endif
-  pinMode(LEFT_PIN, INPUT_PULLUP);
-  pinMode(RIGHT_PIN, INPUT_PULLUP);
-  pinMode(UP_PIN, INPUT_PULLUP);
-  pinMode(DOWN_PIN, INPUT_PULLUP);
+  for (int i = 0; i < BUTTON_COUNT; ++i) pinMode(buttons[i].pin, INPUT_PULLUP);
   Wire.begin(SDA_PIN, SCL_PIN);
   if (!mpu.begin(MPU_ADDRESS)) {
     Serial.println("MPU6050 not found: check power and I2C wiring.");
@@ -77,21 +116,8 @@ void setup() {
   mpu.setGyroRange(MPU6050_RANGE_500_DEG);
   mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
   Serial.println("Calibration: keep sensor still for about 3 seconds.");
-  delay(SENSOR_SETTLE_MS);
-  for (int i = 0; i < CALIBRATION_SAMPLES; ++i) {
-    sensors_event_t a, g, temperature;
-    mpu.getEvent(&a, &g, &temperature);
-    biasY += g.gyro.y;
-    biasZ += g.gyro.z;
-    delay(CALIBRATION_SAMPLE_MS);
-  }
-  biasY /= CALIBRATION_SAMPLES;
-  biasZ /= CALIBRATION_SAMPLES;
-  Serial.print("Gyro bias Y/Z (rad/s): ");
-  Serial.print(biasY, 5);
-  Serial.print(" / ");
-  Serial.println(biasZ, 5);
-  Serial.println("Calibration complete. Reset while still to recalibrate.");
+  calibrateGyro(SENSOR_SETTLE_MS);
+  Serial.println("Calibration complete. Use Recalibrate in the configurator to redo it.");
 #if CEDD_SIMULATION
   Serial.println("SIMULATION ready: adjust rotation Y/Z and press buttons.");
 #else
@@ -103,14 +129,18 @@ void setup() {
 void loop() {
 #if !CEDD_SIMULATION
   pollSettingsSerial();
+  if (recalibrateRequested) {
+    recalibrateRequested = false;
+    Serial.println("Recalibrating: keep sensor still for about 3 seconds.");
+    calibrateGyro(SENSOR_SETTLE_MS);
+    Serial.println("CEDD OK"); // tells the configurator it is done
+    return;
+  }
 #endif
   unsigned long now = millis();
   if (now - lastSample < SAMPLE_MS) return;
   lastSample = now;
-  leftButton.update(now);
-  rightButton.update(now);
-  upButton.update(now);
-  downButton.update(now);
+  for (int i = 0; i < BUTTON_COUNT; ++i) buttons[i].update(now);
 #if CEDD_SIMULATION
   bool connected = true;
 #else
@@ -119,16 +149,33 @@ void loop() {
   if (connected != wasConnected) {
     Serial.println(connected ? "Mouse connected" : "Mouse disconnected");
 #if !CEDD_SIMULATION
-    bleMouse.release(MOUSE_LEFT | MOUSE_RIGHT);
+    bleMouse.release(MOUSE_LEFT | MOUSE_RIGHT | MOUSE_MIDDLE | MOUSE_BACK | MOUSE_FORWARD);
 #endif
-    sentLeft = false;
-    sentRight = false;
+    for (int a = 0; a < ACTION_COUNT; ++a) sentAction[a] = false;
     previousScroll = 0;
     wasConnected = connected;
   }
   if (!connected) return;
-  sendClick(leftButton.pressed, sentLeft, true);
-  sendClick(rightButton.pressed, sentRight, false);
+
+  // Work out which actions are active from the buttons held right now.
+  // Several buttons mapped to the same action simply share it.
+  bool active[ACTION_COUNT] = {};
+  for (int i = 0; i < BUTTON_COUNT; ++i) {
+    if (buttons[i].pressed) active[mouseSettings.buttonMap[i]] = true;
+  }
+  // Click-type actions: send press/release only when the state changes.
+  for (int a = ACTION_LEFT; a <= ACTION_FORWARD; ++a) {
+    if (active[a] != sentAction[a]) {
+      sendAction(a, active[a]);
+      sentAction[a] = active[a];
+    }
+  }
+  bool clutch = active[ACTION_CLUTCH];
+#if CEDD_SIMULATION
+  static bool lastClutch = false;
+  if (clutch != lastClutch) Serial.println(clutch ? "CLUTCH on" : "CLUTCH off");
+  lastClutch = clutch;
+#endif
 
   sensors_event_t a, g, temperature;
   mpu.getEvent(&a, &g, &temperature);
@@ -144,9 +191,11 @@ void loop() {
   float sensitivity = mouseSettings.sensitivity * (1 + sqrtf(x*x + y*y) * 0.2f);
   int moveX = constrain((int)(mouseSettings.xDirection*x*sensitivity), -127, 127);
   int moveY = constrain((int)(mouseSettings.yDirection*y*(sensitivity+2)), -127, 127);
+  //For Clutch: pointer stays frozen while held, like lifting a normal mouse.
+  if (clutch) moveX = moveY = 0;
 
-  // Opposite scroll buttons cancel. Scroll repeats without blocking motion.
-  int scroll = (int)upButton.pressed - (int)downButton.pressed;
+  // Opposite scroll actions cancel. Scroll repeats without blocking motion.
+  int scroll = (int)active[ACTION_SCROLL_UP] - (int)active[ACTION_SCROLL_DOWN];
   int wheel = 0;
   if (scroll != 0 && (scroll != previousScroll || now-lastScroll >= SCROLL_MS)) {
     wheel = scroll;
