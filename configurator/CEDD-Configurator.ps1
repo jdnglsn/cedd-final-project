@@ -18,14 +18,20 @@ function Add-Control($type, $text, $x, $y, $width, $height = 28) {
     return $control
 }
 
+# Button actions. The order MUST match the ButtonAction enum in MouseSettings.h.
+$actionNames = @('Left click', 'Right click', 'Middle click', 'Back', 'Forward',
+                 'Scroll up', 'Scroll down', 'Clutch (freeze pointer)', 'Disabled')
+$defaultButtons = @(0, 1, 5, 6)  # left, right, scroll up, scroll down
+
 $controlParent = $form
 $tabs = Add-Control TabControl '' 12 12 476 381
 $tabs.AccessibleName = 'Configuration sections'
 $mouseTab = [Windows.Forms.TabPage]::new('Mouse')
 $pointerTab = [Windows.Forms.TabPage]::new('Pointer')
+$buttonsTab = [Windows.Forms.TabPage]::new('Buttons')
 $presetTab = [Windows.Forms.TabPage]::new('Presets')
 $demoTab = [Windows.Forms.TabPage]::new('Demo')
-$tabs.TabPages.AddRange(@($mouseTab, $pointerTab, $presetTab, $demoTab))
+$tabs.TabPages.AddRange(@($mouseTab, $pointerTab, $buttonsTab, $presetTab, $demoTab))
 $connection = Add-Control Label 'No device' 20 405 460 23
 $connection.Font = [Drawing.Font]::new($connection.Font, [Drawing.FontStyle]::Bold)
 $status = Add-Control Label 'Choose a COM port to connect, or open Demo.' 20 430 460 42
@@ -38,6 +44,9 @@ $ports.DropDownStyle = 'DropDownList'
 $refresh = Add-Control Button 'Refresh ports' 174 46 110
 $read = Add-Control Button 'Connect / read' 294 46 146
 $null = Add-Control Label 'Turn off Demo mode before connecting. Close Arduino Serial Monitor to free the COM port.' 16 90 430 50
+$recalibrate = Add-Control Button 'Recalibrate gyro' 16 150 160
+$recalibrate.AccessibleName = 'Recalibrate gyro'
+$null = Add-Control Label 'Fixes cursor drift. Put the mouse on a flat surface and keep it still for about 3 seconds after clicking.' 16 186 430 50
 
 $controlParent = $pointerTab
 $null = Add-Control Label 'Pointer sensitivity' 20 68 155
@@ -63,6 +72,26 @@ $apply = Add-Control Button 'Apply' 20 216 120
 $save = Add-Control Button 'Save to mouse' 151 216 148
 $defaults = Add-Control Button 'Try defaults' 310 216 130
 $null = Add-Control Label 'Apply and save are available after connecting on the Mouse tab.' 20 248 420 28
+
+$controlParent = $buttonsTab
+$null = Add-Control Label 'Choose what each physical button does.' 16 16 430 22
+$buttonLabels = @('Left button (GPIO 18)', 'Right button (GPIO 19)',
+                  'Scroll up button (GPIO 14)', 'Scroll down button (GPIO 27)')
+$buttonBoxes = @()
+for ($i = 0; $i -lt 4; $i++) {
+    $rowY = 52 + $i * 40
+    $null = Add-Control Label $buttonLabels[$i] 16 ($rowY + 4) 200
+    $box = Add-Control ComboBox '' 226 $rowY 214
+    $box.DropDownStyle = 'DropDownList'
+    $box.AccessibleName = $buttonLabels[$i]
+    [void]$box.Items.AddRange($actionNames)
+    $box.SelectedIndex = $defaultButtons[$i]
+    $buttonBoxes += $box
+}
+$null = Add-Control Label 'Clutch freezes the pointer while held. Scroll up and down cancel each other. Click Apply to test, Save to keep.' 16 222 424 56
+$apply2 = Add-Control Button 'Apply' 16 290 120
+$save2 = Add-Control Button 'Save to mouse' 147 290 148
+
 $controlParent = $presetTab
 $null = Add-Control Label 'Presets on this PC' 16 22 430 22
 $presetPicker = Add-Control ListBox '' 16 53 146 92
@@ -71,7 +100,7 @@ $presetSummary = Add-Control Label '' 178 53 262 92
 $presetSummary.AccessibleName = 'Selected preset settings'
 $loadPreset = Add-Control Button 'Load into Pointer' 16 154 164
 $savePreset = Add-Control Button 'Overwrite selected preset' 194 154 246
-$null = Add-Control Label 'Overwrite saves the current Pointer settings to the selected slot on this PC.' 16 195 424 54
+$null = Add-Control Label 'Overwrite saves the current Pointer settings to the selected slot on this PC. Presets do not include button assignments.' 16 195 424 54
 $controlParent = $demoTab
 $demo = Add-Control CheckBox 'Demo mode (no mouse required)' 16 12 430
 $null = Add-Control Label 'Simulate rotation with the sliders and watch the dot move.' 16 48 430 25
@@ -126,6 +155,7 @@ function Close-Port {
 function Update-Connection {
     $ready = $script:confirmed -and !$demo.Checked
     $apply.Enabled = $save.Enabled = $defaults.Enabled = $ready
+    $apply2.Enabled = $save2.Enabled = $recalibrate.Enabled = $ready
     $read.Enabled = !$demo.Checked -and $null -ne $ports.SelectedItem
     $ports.Enabled = $refresh.Enabled = !$demo.Checked
     $connection.Text = if ($demo.Checked) { 'Demo mode' }
@@ -151,7 +181,7 @@ function Refresh-Ports {
     elseif ($ports.Items.Count -eq 1) { $ports.SelectedIndex = 0 }
 }
 
-function Send-Command([string]$command, [string]$expected) {
+function Send-Command([string]$command, [string]$expected, [int]$timeoutMs = 1800) {
     if (!$ports.SelectedItem) { throw 'Select the mouse COM port first.' }
     if ($null -eq $script:serial -or !$script:serial.IsOpen -or
         $script:serial.PortName -ne $ports.SelectedItem) {
@@ -164,7 +194,7 @@ function Send-Command([string]$command, [string]$expected) {
     $script:serial.DiscardInBuffer()
     $script:serial.WriteLine("CEDD $command")
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    while ($timer.ElapsedMilliseconds -lt 1800) {
+    while ($timer.ElapsedMilliseconds -lt $timeoutMs) {
         try { $line = $script:serial.ReadLine().Trim() }
         catch [TimeoutException] { continue }
         if ($line.StartsWith('CEDD ERROR ')) { throw $line.Substring(11) }
@@ -173,6 +203,7 @@ function Send-Command([string]$command, [string]$expected) {
     throw 'No response. Wait for calibration, then retry. Check the port and firmware.'
 }
 
+# Pointer settings only (5 values). Used by presets and by device reads.
 function Set-Fields([string]$settings) {
     $values = $settings.Split(' ')
     if ($values.Count -ne 5 -or $values[2] -notin @('0','1') -or
@@ -192,9 +223,30 @@ function Set-Fields([string]$settings) {
     $flipY.Checked = $values[4] -eq '-1'
 }
 
+# Button assignments (4 action numbers: left, right, up, down).
+function Set-Buttons($values) {
+    if ($values.Count -ne 4) { throw 'Invalid button format.' }
+    $indexes = @()
+    foreach ($value in $values) {
+        $index = 0
+        if (![int]::TryParse([string]$value, [ref]$index) -or
+            $index -lt 0 -or $index -ge $actionNames.Count) {
+            throw 'Invalid button action.'
+        }
+        $indexes += $index
+    }
+    for ($i = 0; $i -lt 4; $i++) { $buttonBoxes[$i].SelectedIndex = $indexes[$i] }
+}
+
 function Read-Settings {
     $line = Send-Command 'GET' 'CEDD SETTINGS '
-    Set-Fields $line.Substring(14)
+    $values = $line.Substring(14).Split(' ')
+    if ($values.Count -eq 5) {
+        throw 'Old firmware detected. Upload the updated CEDD.ino first.'
+    }
+    if ($values.Count -ne 9) { throw 'Invalid settings format.' }
+    Set-Fields ($values[0..4] -join ' ')
+    Set-Buttons $values[5..8]
     $script:confirmed = $true
 }
 
@@ -205,8 +257,12 @@ function Get-Fields {
                 [int]$swap.Checked, $x, $y) -join ' '
 }
 
+function Get-Buttons {
+    ($buttonBoxes | ForEach-Object { $_.SelectedIndex }) -join ' '
+}
+
 function Apply-Settings {
-    $values = Get-Fields
+    $values = (Get-Fields) + ' ' + (Get-Buttons)
     $script:saved = $false
     $null = Send-Command "SET $values" 'CEDD OK'
 }
@@ -221,23 +277,35 @@ function Run-Action($action, $success, [switch]$LocalOnly) {
     finally { $form.UseWaitCursor = $false; Update-Connection }
 }
 
-$refresh.Add_Click({ Refresh-Ports })
-$ports.Add_SelectedIndexChanged({ Reset-Connection })
-$read.Add_Click({ Run-Action { $script:saved = $false; Read-Settings; $tabs.SelectedTab = $pointerTab } 'Read the active settings from the mouse.' })
-$apply.Add_Click({ Run-Action { Apply-Settings } 'Applied. Try the mouse now. Save to keep these settings.' })
-$save.Add_Click({
+$applyClick = { Run-Action { Apply-Settings } 'Applied. Try the mouse now. Save to keep these settings.' }
+$saveClick = {
     Run-Action {
         Apply-Settings
         $null = Send-Command 'SAVE' 'CEDD OK'
         $script:saved = $true
     } 'Saved to the ESP32. These settings survive a restart.'
-})
+}
+
+$refresh.Add_Click({ Refresh-Ports })
+$ports.Add_SelectedIndexChanged({ Reset-Connection })
+$read.Add_Click({ Run-Action { $script:saved = $false; Read-Settings; $tabs.SelectedTab = $pointerTab } 'Read the active settings from the mouse.' })
+$apply.Add_Click($applyClick)
+$apply2.Add_Click($applyClick)
+$save.Add_Click($saveClick)
+$save2.Add_Click($saveClick)
 $defaults.Add_Click({
     Run-Action {
         $null = Send-Command 'DEFAULTS' 'CEDD OK'
         $script:saved = $false
         Read-Settings
-    } 'Defaults applied for testing. Click Apply and save to keep them.'
+    } 'Defaults applied for testing (including buttons). Click Apply and save to keep them.'
+})
+$recalibrate.Add_Click({
+    Run-Action {
+        $status.Text = 'Recalibrating... keep the mouse still for about 3 seconds.'
+        $status.Refresh()
+        $null = Send-Command 'CALIBRATE' 'CEDD OK' 8000
+    } 'Recalibrated. Drift is corrected until the next power-up or recalibration.'
 })
 function Reset-Preview {
     $horizontal.Value = $vertical.Value = 0
